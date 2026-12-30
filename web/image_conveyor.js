@@ -1,3 +1,4 @@
+import { installWriterQueue } from './prompt_writer_queue.mjs'
 import { app } from '../../scripts/app.js'
 import { api } from '../../scripts/api.js'
 import '../../scripts/domWidget.js'
@@ -532,6 +533,7 @@ function countItemsByStatus(state, status) {
   return count
 }
 
+let writerQueue
 const autoQueueCoordinator = {
   nodes: new Set(),
   listenerAttached: false,
@@ -574,6 +576,7 @@ const autoQueueCoordinator = {
   },
 
   handlePromptQueueing(event) {
+    if (writerQueue?.active()) return
     if (this.pendingInternalQueueRequests > 0) {
       this.pendingInternalQueueRequests -= 1
       return
@@ -1910,6 +1913,7 @@ function attachQueueLifecycle(node) {
   if (!queueWidget) return
 
   queueWidget.beforeQueued = () => {
+    writerQueue?.arm(node)
     const { state } = getCurrentState(node)
     const count = effectiveQueueGroupSize(state.output_mode, state.images_per_execution)
     const group = findNextLoadGroup(state)
@@ -3752,6 +3756,11 @@ function buildGalleryDom(node) {
     label.append(checkbox, text); return { label, checkbox }
   }
   const autoQueue = makeToggle('Auto queue all pending', 'Auto queue all pending images')
+  const writer = makeToggle('Prompt Writer per run', 'Generate a distinct prompt for each queued run')
+  writer.label.title = 'Replaces the saved positive State Manager text for each full run. Uses the current Writer brief and settings. Resets on workflow load.'
+  const writerStatus = document.createElement('span')
+  writerStatus.setAttribute('role', 'status')
+  writer.label.append(writerStatus)
   const dontConsume = makeToggle("Don't consume", 'Do not consume images')
   const canvasDrop = makeToggle('Catch canvas drops', 'Catch image drops anywhere on the canvas')
   const outputModeLabel = document.createElement('label')
@@ -3793,7 +3802,7 @@ function buildGalleryDom(node) {
   const jumpPendingBtn = document.createElement('button'); jumpPendingBtn.className = 'bil-btn'; jumpPendingBtn.type = 'button'; jumpPendingBtn.textContent = 'Jump to next pending'
   const cleanDuplicatesBtn = document.createElement('button'); cleanDuplicatesBtn.className = 'bil-btn'; cleanDuplicatesBtn.type = 'button'; cleanDuplicatesBtn.textContent = 'Clean exact duplicates'
   cleanDuplicatesBtn.title = 'Preview and remove byte-identical redundant files from the legacy input/image_conveyor folder'
-  settingsRow.append(autoQueue.label, dontConsume.label, outputModeLabel, imagesPerExecutionLabel, canvasDrop.label, selectVisibleBtn, clearQueuedBtn, clearProcessedBtn, jumpPendingBtn, cleanDuplicatesBtn)
+  settingsRow.append(autoQueue.label, writer.label, dontConsume.label, outputModeLabel, imagesPerExecutionLabel, canvasDrop.label, selectVisibleBtn, clearQueuedBtn, clearProcessedBtn, jumpPendingBtn, cleanDuplicatesBtn)
   settings.append(settingsSummary, settingsRow)
 
   const list = document.createElement('div')
@@ -3821,6 +3830,7 @@ function buildGalleryDom(node) {
     applySortBtn, refreshBtn, addSelectedInputBtn, summary, nextText, contextBar,
     contextLabel, setPendingBtn, setProcessedBtn, deleteSelectedBtn, contextAddBtn,
     cleanDuplicatesBtn,
+    writerCheckbox: writer.checkbox, writerStatus,
     autoQueueCheckbox: autoQueue.checkbox, dontConsumeCheckbox: dontConsume.checkbox,
     canvasDropCheckbox: canvasDrop.checkbox, outputModeSelect,
     imagesPerExecutionLabel, imagesPerExecutionSelect,
@@ -4933,6 +4943,7 @@ function initializeNode(node, widget) {
     const snapshot = getCurrentState(node, { fromWidgets: true })
     const ctx = node.__bil
     if (ctx) {
+      ctx.writerCheckbox.checked = false
       ctx.queueRevision += 1
       ctx.annotatedCountsRevision = -1
       ctx.browser.conveyor.selected = new Set(snapshot.uiState.selected_ids)
@@ -5063,6 +5074,13 @@ function maybeInjectWidgetInput(nodeData) {
 
 app.registerExtension({
   name: EXTENSION_NAME,
+
+  setup() {
+    writerQueue = installWriterQueue(app, api, autoQueueCoordinator, (detail) => {
+      console.error('Image Conveyor: Prompt Writer queue stopped', detail)
+      app.extensionManager?.toast?.add({ severity: 'error', summary: 'Prompt Writer queue stopped', detail, life: 9000 })
+    })
+  },
 
   beforeRegisterNodeDef(_nodeType, nodeData) {
     maybeInjectWidgetInput(nodeData)

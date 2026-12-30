@@ -1,3 +1,9 @@
+# Unreleased
+
+- Added **Prompt Writer per run** to Queue options and bulk tools. Each full queue entry can now save its own generated positive prompt through State Manager v5. The switch defaults to off.
+
+---
+
 # Image Conveyor v1.7.4
 
 This hotfix restores ComfyUI global shortcuts such as **Ctrl+S / Cmd+S** with current `ComfyUI_frontend` behavior while preserving the Image Conveyor preview lightbox as a real modal when it is actually open.
