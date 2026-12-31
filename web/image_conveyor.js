@@ -1,3 +1,4 @@
+import { installWriterQueue } from './prompt_writer_queue.mjs'
 import { app } from '../../scripts/app.js'
 import { api } from '../../scripts/api.js'
 import '../../scripts/domWidget.js'
@@ -195,6 +196,7 @@ function defaultState() {
     version: STATE_VERSION,
     items: [],
     auto_queue: false,
+    prompt_writer_per_run: false,
     dont_consume: false,
     catch_canvas_drops: false,
     images_per_execution: 1,
@@ -260,6 +262,7 @@ function parseState(raw) {
     version: STATE_VERSION,
     items,
     auto_queue: Boolean(state.auto_queue),
+    prompt_writer_per_run: Boolean(state.prompt_writer_per_run),
     dont_consume: Boolean(state.dont_consume),
     catch_canvas_drops: Boolean(state.catch_canvas_drops),
     images_per_execution: imagesPerExecution,
@@ -305,6 +308,7 @@ function serializeState(state) {
       version: STATE_VERSION,
       items: state.items,
       auto_queue: Boolean(state.auto_queue),
+      prompt_writer_per_run: Boolean(state.prompt_writer_per_run),
       dont_consume: Boolean(state.dont_consume),
       catch_canvas_drops: Boolean(state.catch_canvas_drops),
       images_per_execution: normalizeImagesPerExecution(state.images_per_execution),
@@ -532,6 +536,7 @@ function countItemsByStatus(state, status) {
   return count
 }
 
+let writerQueue
 const autoQueueCoordinator = {
   nodes: new Set(),
   listenerAttached: false,
@@ -558,6 +563,10 @@ const autoQueueCoordinator = {
     })
   },
 
+  isWriterEnabled(node) {
+    return Boolean(node?.__bilInitialized && getCurrentState(node).state.prompt_writer_per_run)
+  },
+
   getEligibleNodes() {
     const eligible = []
     for (const node of this.nodes) {
@@ -574,6 +583,7 @@ const autoQueueCoordinator = {
   },
 
   handlePromptQueueing(event) {
+    if (writerQueue?.active()) return
     if (this.pendingInternalQueueRequests > 0) {
       this.pendingInternalQueueRequests -= 1
       return
@@ -1910,6 +1920,7 @@ function attachQueueLifecycle(node) {
   if (!queueWidget) return
 
   queueWidget.beforeQueued = () => {
+    writerQueue?.arm(node)
     const { state } = getCurrentState(node)
     const count = effectiveQueueGroupSize(state.output_mode, state.images_per_execution)
     const group = findNextLoadGroup(state)
@@ -3419,6 +3430,7 @@ function renderGalleryNode(node) {
     : `${next ? `Next: ${next.filename || getItemDisplayPath(next, uiState)}${state.dont_consume ? ' · not consuming' : ''}` : 'Next: none'}${position ? ` · ${position}` : ''}`
   renderSelectionContext(node)
   ctx.autoQueueCheckbox.checked = Boolean(state.auto_queue)
+  ctx.writerCheckbox.checked = Boolean(state.prompt_writer_per_run)
   ctx.dontConsumeCheckbox.checked = Boolean(state.dont_consume)
   ctx.canvasDropCheckbox.checked = Boolean(state.catch_canvas_drops)
   ctx.imagesPerExecutionSelect.value = String(normalizeImagesPerExecution(state.images_per_execution))
@@ -3752,6 +3764,11 @@ function buildGalleryDom(node) {
     label.append(checkbox, text); return { label, checkbox }
   }
   const autoQueue = makeToggle('Auto queue all pending', 'Auto queue all pending images')
+  const writer = makeToggle('Prompt Writer per run', 'Generate a distinct prompt for each queued run')
+  writer.label.title = 'Replaces the saved positive State Manager text for each full run. Uses the current Writer brief and settings. Saved with the workflow.'
+  const writerStatus = document.createElement('span')
+  writerStatus.setAttribute('role', 'status')
+  writer.label.append(writerStatus)
   const dontConsume = makeToggle("Don't consume", 'Do not consume images')
   const canvasDrop = makeToggle('Catch canvas drops', 'Catch image drops anywhere on the canvas')
   const outputModeLabel = document.createElement('label')
@@ -3793,7 +3810,7 @@ function buildGalleryDom(node) {
   const jumpPendingBtn = document.createElement('button'); jumpPendingBtn.className = 'bil-btn'; jumpPendingBtn.type = 'button'; jumpPendingBtn.textContent = 'Jump to next pending'
   const cleanDuplicatesBtn = document.createElement('button'); cleanDuplicatesBtn.className = 'bil-btn'; cleanDuplicatesBtn.type = 'button'; cleanDuplicatesBtn.textContent = 'Clean exact duplicates'
   cleanDuplicatesBtn.title = 'Preview and remove byte-identical redundant files from the legacy input/image_conveyor folder'
-  settingsRow.append(autoQueue.label, dontConsume.label, outputModeLabel, imagesPerExecutionLabel, canvasDrop.label, selectVisibleBtn, clearQueuedBtn, clearProcessedBtn, jumpPendingBtn, cleanDuplicatesBtn)
+  settingsRow.append(autoQueue.label, writer.label, dontConsume.label, outputModeLabel, imagesPerExecutionLabel, canvasDrop.label, selectVisibleBtn, clearQueuedBtn, clearProcessedBtn, jumpPendingBtn, cleanDuplicatesBtn)
   settings.append(settingsSummary, settingsRow)
 
   const list = document.createElement('div')
@@ -3821,6 +3838,7 @@ function buildGalleryDom(node) {
     applySortBtn, refreshBtn, addSelectedInputBtn, summary, nextText, contextBar,
     contextLabel, setPendingBtn, setProcessedBtn, deleteSelectedBtn, contextAddBtn,
     cleanDuplicatesBtn,
+    writerCheckbox: writer.checkbox, writerStatus,
     autoQueueCheckbox: autoQueue.checkbox, dontConsumeCheckbox: dontConsume.checkbox,
     canvasDropCheckbox: canvasDrop.checkbox, outputModeSelect,
     imagesPerExecutionLabel, imagesPerExecutionSelect,
@@ -4002,6 +4020,7 @@ function buildGalleryDom(node) {
     }
   })
   autoQueue.checkbox.addEventListener('change', () => { const { state, uiState } = getRenderableState(node); state.auto_queue = autoQueue.checkbox.checked; updateState(node, state, uiState) })
+  writer.checkbox.addEventListener('change', () => { const { state, uiState } = getRenderableState(node); state.prompt_writer_per_run = writer.checkbox.checked; updateState(node, state, uiState) })
   dontConsume.checkbox.addEventListener('change', () => { const { state, uiState } = getRenderableState(node); state.dont_consume = dontConsume.checkbox.checked; updateState(node, state, uiState) })
   outputModeSelect.addEventListener('change', () => {
     const { state, uiState } = getRenderableState(node)
@@ -5063,6 +5082,13 @@ function maybeInjectWidgetInput(nodeData) {
 
 app.registerExtension({
   name: EXTENSION_NAME,
+
+  setup() {
+    writerQueue = installWriterQueue(app, api, autoQueueCoordinator, (detail) => {
+      console.error('Image Conveyor: Prompt Writer queue stopped', detail)
+      app.extensionManager?.toast?.add({ severity: 'error', summary: 'Prompt Writer queue stopped', detail, life: 9000 })
+    })
+  },
 
   beforeRegisterNodeDef(_nodeType, nodeData) {
     maybeInjectWidgetInput(nodeData)

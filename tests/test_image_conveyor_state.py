@@ -185,6 +185,11 @@ class ImageConveyorStateTest(unittest.TestCase):
         )
         self.assertEqual(["A1", "A2", "B"], [entry["id"] for _, entry in selected])
 
+    def test_prompt_writer_per_run_survives_normalization(self):
+        self.assertFalse(conveyor._normalize_state("{}")["prompt_writer_per_run"])
+        state = conveyor._normalize_state(self.state([], prompt_writer_per_run=True))
+        self.assertTrue(state["prompt_writer_per_run"])
+
     def test_dont_consume_selects_same_group_repeatedly(self):
         entries = [item("A"), item("B"), item("C"), item("D")]
         raw = self.state(entries, images_per_execution=3, dont_consume=True)
