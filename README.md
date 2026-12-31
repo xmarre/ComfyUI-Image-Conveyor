@@ -138,7 +138,7 @@ Configure a video model, creative brief, output target and any media in [Prompt 
 
 Open **Queue options and bulk tools** on one Conveyor. Enable **Prompt Writer per run**, then use ComfyUI's normal queue count. A count of four prepares four different prompts before rendering starts. **Auto queue all pending** includes the other complete groups in that batch. Use **Don't consume** to reuse the same images. Writer uses its configured media for the whole batch.
 
-**Each submission replaces the saved positive prompt and its format.** Use a separate preset to keep your original. The last applied text remains saved even if submission fails. The switch resets on workflow load. Drafts stay out of Conveyor state. Export and partial runs skip Writer.
+**Each submission replaces the saved positive prompt and its format.** Use a separate preset to keep your original. The last applied text remains saved even if submission fails. The switch is saved with the workflow. After a restart, reconnect any expired API provider in Prompt Writer before queueing. Drafts stay out of Conveyor state. Export and partial runs skip Writer.
 
 Writer retries a repeated prompt twice, comparing text with whitespace normalized. Failed preparation stops the batch before submission. A later write or submission failure leaves previously submitted jobs intact. Provider calls, including retries, may incur charges.
 

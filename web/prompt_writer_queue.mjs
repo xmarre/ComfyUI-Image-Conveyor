@@ -8,7 +8,7 @@ export function installWriterQueue(app, api, coordinator, report) {
   let ordinaryCalls = 0
   const enabled = graph => [...coordinator.nodes].filter(node =>
     node.graph === graph && node.mode !== 2 && node.mode !== 4 &&
-    node.__bil?.writerCheckbox?.checked)
+    coordinator.isWriterEnabled(node))
 
   app.queuePrompt = async function (number, count = 1, ...args) {
     const graph = app.rootGraph ?? app.graph

@@ -196,6 +196,7 @@ function defaultState() {
     version: STATE_VERSION,
     items: [],
     auto_queue: false,
+    prompt_writer_per_run: false,
     dont_consume: false,
     catch_canvas_drops: false,
     images_per_execution: 1,
@@ -261,6 +262,7 @@ function parseState(raw) {
     version: STATE_VERSION,
     items,
     auto_queue: Boolean(state.auto_queue),
+    prompt_writer_per_run: Boolean(state.prompt_writer_per_run),
     dont_consume: Boolean(state.dont_consume),
     catch_canvas_drops: Boolean(state.catch_canvas_drops),
     images_per_execution: imagesPerExecution,
@@ -306,6 +308,7 @@ function serializeState(state) {
       version: STATE_VERSION,
       items: state.items,
       auto_queue: Boolean(state.auto_queue),
+      prompt_writer_per_run: Boolean(state.prompt_writer_per_run),
       dont_consume: Boolean(state.dont_consume),
       catch_canvas_drops: Boolean(state.catch_canvas_drops),
       images_per_execution: normalizeImagesPerExecution(state.images_per_execution),
@@ -558,6 +561,10 @@ const autoQueueCoordinator = {
     api.addEventListener('promptQueueing', (event) => {
       this.handlePromptQueueing(event)
     })
+  },
+
+  isWriterEnabled(node) {
+    return Boolean(node?.__bilInitialized && getCurrentState(node).state.prompt_writer_per_run)
   },
 
   getEligibleNodes() {
@@ -3423,6 +3430,7 @@ function renderGalleryNode(node) {
     : `${next ? `Next: ${next.filename || getItemDisplayPath(next, uiState)}${state.dont_consume ? ' · not consuming' : ''}` : 'Next: none'}${position ? ` · ${position}` : ''}`
   renderSelectionContext(node)
   ctx.autoQueueCheckbox.checked = Boolean(state.auto_queue)
+  ctx.writerCheckbox.checked = Boolean(state.prompt_writer_per_run)
   ctx.dontConsumeCheckbox.checked = Boolean(state.dont_consume)
   ctx.canvasDropCheckbox.checked = Boolean(state.catch_canvas_drops)
   ctx.imagesPerExecutionSelect.value = String(normalizeImagesPerExecution(state.images_per_execution))
@@ -3757,7 +3765,7 @@ function buildGalleryDom(node) {
   }
   const autoQueue = makeToggle('Auto queue all pending', 'Auto queue all pending images')
   const writer = makeToggle('Prompt Writer per run', 'Generate a distinct prompt for each queued run')
-  writer.label.title = 'Replaces the saved positive State Manager text for each full run. Uses the current Writer brief and settings. Resets on workflow load.'
+  writer.label.title = 'Replaces the saved positive State Manager text for each full run. Uses the current Writer brief and settings. Saved with the workflow.'
   const writerStatus = document.createElement('span')
   writerStatus.setAttribute('role', 'status')
   writer.label.append(writerStatus)
@@ -4012,6 +4020,7 @@ function buildGalleryDom(node) {
     }
   })
   autoQueue.checkbox.addEventListener('change', () => { const { state, uiState } = getRenderableState(node); state.auto_queue = autoQueue.checkbox.checked; updateState(node, state, uiState) })
+  writer.checkbox.addEventListener('change', () => { const { state, uiState } = getRenderableState(node); state.prompt_writer_per_run = writer.checkbox.checked; updateState(node, state, uiState) })
   dontConsume.checkbox.addEventListener('change', () => { const { state, uiState } = getRenderableState(node); state.dont_consume = dontConsume.checkbox.checked; updateState(node, state, uiState) })
   outputModeSelect.addEventListener('change', () => {
     const { state, uiState } = getRenderableState(node)
@@ -4943,7 +4952,6 @@ function initializeNode(node, widget) {
     const snapshot = getCurrentState(node, { fromWidgets: true })
     const ctx = node.__bil
     if (ctx) {
-      ctx.writerCheckbox.checked = false
       ctx.queueRevision += 1
       ctx.annotatedCountsRevision = -1
       ctx.browser.conveyor.selected = new Set(snapshot.uiState.selected_ids)

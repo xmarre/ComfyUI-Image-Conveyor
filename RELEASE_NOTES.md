@@ -1,6 +1,6 @@
 # Unreleased
 
-- Added **Prompt Writer per run** to Queue options and bulk tools. Each full queue entry can now save its own generated positive prompt through State Manager v5. The switch defaults to off.
+- Added **Prompt Writer per run** to Queue options and bulk tools. Each full queue entry can now save its own generated positive prompt through State Manager v5. The switch defaults to off and is saved with the workflow.
 
 ---
 
